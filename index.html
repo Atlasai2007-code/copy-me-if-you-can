@@ -227,12 +227,13 @@
 
     const W = canvas.width;
     const H = canvas.height;
-    const ROUND_SECONDS = 12;
+    const ROUND_SECONDS = 10;
     const PLAYER_RADIUS = 12;
     const GHOST_RADIUS = 10;
     const HAZARD_RADIUS = 11;
     const RECORD_STEP = 1 / 60;
-    const PLAYER_SPEED = 235;
+    const PLAYER_SPEED = 255;
+    const SPAWN_SAFE_TIME = 0.9;
 
     let pointerActive = false;
     let pointerX = W / 2;
@@ -261,6 +262,7 @@
     let round;
     let timer;
     let recordAccumulator;
+    let spawnSafeTimer;
 
     function resetAll() {
       round = 1;
@@ -275,13 +277,14 @@
       ghosts = ghostRuns.map((path, i) => ({
         path,
         index: 0,
-        color: `hsla(${270 + i * 24}, 90%, 65%, 0.72)`,
+        color: `hsla(${270 + i * 16}, 90%, 65%, 0.62)`,
         x: path[0]?.x ?? 82,
         y: path[0]?.y ?? H / 2,
       }));
       currentRun = [];
       timer = ROUND_SECONDS;
       recordAccumulator = 0;
+      spawnSafeTimer = SPAWN_SAFE_TIME;
       paused = false;
       state = 'playing';
       roundEl.textContent = round;
@@ -302,41 +305,71 @@
         { x: W / 2, y: H - 82 },
         { x: 82, y: 82 },
         { x: W - 82, y: H - 82 },
+        { x: W - 82, y: 82 },
+        { x: 82, y: H - 82 },
       ];
 
+      let bestCandidate = spawnPoints[0];
+      let bestScore = -Infinity;
+
       for (const candidate of spawnPoints) {
-        const blockedByGhost = ghostRuns.some((path) => {
-          if (!path.length) return false;
-          return distance(candidate.x, candidate.y, path[0].x, path[0].y) < 90;
-        });
+        const wallPenalty = walls.some((wall) =>
+          candidate.x > wall.x - 34 &&
+          candidate.x < wall.x + wall.w + 34 &&
+          candidate.y > wall.y - 34 &&
+          candidate.y < wall.y + wall.h + 34
+        ) ? 10000 : 0;
 
-        const blockedByWall = walls.some((wall) =>
-          candidate.x > wall.x - 30 &&
-          candidate.x < wall.x + wall.w + 30 &&
-          candidate.y > wall.y - 30 &&
-          candidate.y < wall.y + wall.h + 30
-        );
+        const ghostDistance = ghostRuns.length
+          ? Math.min(...ghostRuns.map((path) => {
+              if (!path.length) return Infinity;
+              return distance(candidate.x, candidate.y, path[0].x, path[0].y);
+            }))
+          : 9999;
 
-        if (!blockedByGhost && !blockedByWall) {
-          return candidate;
+        const hazardDistance = hazardsPreview(round).reduce((min, hz) => {
+          return Math.min(min, distance(candidate.x, candidate.y, hz.x, hz.y));
+        }, Infinity);
+
+        const score = ghostDistance + hazardDistance - wallPenalty;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestCandidate = candidate;
         }
       }
 
-      return { x: 82, y: H / 2 };
+      return bestCandidate;
+    }
+
+    function hazardsPreview(roundNumber) {
+      return createHazards(roundNumber).map((hz) => {
+        if (hz.type === 'orbit') {
+          return {
+            x: hz.cx + Math.cos(hz.angle) * hz.radius,
+            y: hz.cy + Math.sin(hz.angle) * hz.radius,
+          };
+        }
+        return { x: hz.x, y: hz.y };
+      });
     }
 
     function createHazards(roundNumber) {
+      const speedBoost = Math.min(1.6, 1 + (roundNumber - 1) * 0.08);
       const base = [
-        { type: 'orbit', cx: 350, cy: 350, radius: 170, size: HAZARD_RADIUS, angle: 0.4, speed: 0.8 },
-        { type: 'orbit', cx: 350, cy: 350, radius: 115, size: HAZARD_RADIUS, angle: 2.2, speed: -1.1 },
-        { type: 'line', x: 110, y: 110, size: HAZARD_RADIUS, vx: 175, vy: 135 },
+        { type: 'orbit', cx: 350, cy: 350, radius: 175, size: HAZARD_RADIUS, angle: 0.6, speed: 1.05 * speedBoost },
+        { type: 'orbit', cx: 350, cy: 350, radius: 118, size: HAZARD_RADIUS, angle: 2.15, speed: -1.35 * speedBoost },
+        { type: 'line', x: 105, y: 105, size: HAZARD_RADIUS, vx: 205 * speedBoost, vy: 150 * speedBoost },
       ];
 
-      if (roundNumber >= 3) {
-        base.push({ type: 'line', x: 590, y: 580, size: HAZARD_RADIUS, vx: -185, vy: -145 });
+      if (roundNumber >= 2) {
+        base.push({ type: 'line', x: 590, y: 585, size: HAZARD_RADIUS, vx: -195 * speedBoost, vy: -165 * speedBoost });
       }
-      if (roundNumber >= 5) {
-        base.push({ type: 'orbit', cx: 350, cy: 350, radius: 225, size: HAZARD_RADIUS, angle: 1.5, speed: 0.65 });
+      if (roundNumber >= 4) {
+        base.push({ type: 'orbit', cx: 350, cy: 350, radius: 235, size: HAZARD_RADIUS, angle: 1.45, speed: 0.85 * speedBoost });
+      }
+      if (roundNumber >= 6) {
+        base.push({ type: 'line', x: 610, y: 120, size: HAZARD_RADIUS, vx: -225 * speedBoost, vy: 185 * speedBoost });
       }
       return base;
     }
@@ -355,6 +388,7 @@
 
     function update(dt) {
       timer -= dt;
+      spawnSafeTimer = Math.max(0, spawnSafeTimer - dt);
       if (timer <= 0) {
         completeRound();
         return;
@@ -427,10 +461,12 @@
         }
       }
 
-      for (const ghost of ghosts) {
-        if (distance(player.x, player.y, ghost.x, ghost.y) < player.r + GHOST_RADIUS) {
-          die('Your past self boxed you out.');
-          return;
+      if (spawnSafeTimer <= 0) {
+        for (const ghost of ghosts) {
+          if (distance(player.x, player.y, ghost.x, ghost.y) < player.r + GHOST_RADIUS) {
+            die('Your past self boxed you out.');
+            return;
+          }
         }
       }
     }
@@ -515,6 +551,14 @@
     }
 
     function drawPlayer() {
+      if (spawnSafeTimer > 0) {
+        ctx.strokeStyle = `rgba(34, 211, 238, ${0.25 + Math.sin(performance.now() / 90) * 0.15})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.r + 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       ctx.fillStyle = '#34d399';
       ctx.shadowColor = 'rgba(52,211,153,0.45)';
       ctx.shadowBlur = 18;
@@ -526,6 +570,18 @@
 
     function drawGhosts() {
       ghosts.forEach((ghost) => {
+        if (ghost.path.length > 1) {
+          ctx.strokeStyle = ghost.color.replace('0.62', '0.18');
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          const trailStart = Math.max(0, ghost.index - 24);
+          ctx.moveTo(ghost.path[trailStart].x, ghost.path[trailStart].y);
+          for (let i = trailStart + 1; i <= ghost.index; i++) {
+            ctx.lineTo(ghost.path[i].x, ghost.path[i].y);
+          }
+          ctx.stroke();
+        }
+
         ctx.fillStyle = ghost.color;
         ctx.shadowColor = ghost.color;
         ctx.shadowBlur = 12;
