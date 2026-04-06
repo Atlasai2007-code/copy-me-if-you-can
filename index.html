@@ -602,9 +602,11 @@
     canvas.addEventListener('pointerleave', endPointer);
 
     startBtn.addEventListener('click', () => {
-      if (state === 'between') {
+      if (state === 'idle' || state === 'dead') {
+        resetAll();
+      } else if (state === 'between') {
         startRound();
-      } else {
+      } else if (state === 'playing') {
         resetAll();
       }
     });
