@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Copy Me If You Can</title>
+  <style>
+    :root {
+      --bg: #07111f;
+      --panel: rgba(10, 19, 35, 0.9);
+      --text: #e6eefc;
+      --muted: #8ea4c8;
+      --accent: #7c3aed;
+      --accent-2: #22d3ee;
+      --danger: #fb7185;
+      --good: #34d399;
+      --wall: #16263f;
+      --grid: rgba(255,255,255,0.05);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at top, #13203a 0%, #07111f 60%, #040912 100%);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: 18px;
+    }
+
+    .app {
+      width: min(94vw, 760px);
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 24px;
+      padding: 18px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.35);
+      backdrop-filter: blur(10px);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(1.6rem, 3vw, 2.4rem);
+      letter-spacing: -0.03em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      margin-bottom: 14px;
+      line-height: 1.45;
+    }
+
+    .top {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 16px;
+      padding: 12px;
+    }
+
+    .label {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-bottom: 4px;
+    }
+
+    .value {
+      font-size: 1.3rem;
+      font-weight: 800;
+    }
+
+    .arena-wrap {
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: #07101d;
+    }
+
+    canvas {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      display: block;
+      touch-action: none;
+      background: linear-gradient(180deg, #0a1628 0%, #07101d 100%);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      background: linear-gradient(rgba(3,8,16,0.15), rgba(3,8,16,0.68));
+      padding: 24px;
+      pointer-events: none;
+    }
+
+    .overlay.hidden { display: none; }
+
+    .overlay-box {
+      max-width: 520px;
+      background: rgba(4, 10, 20, 0.8);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.35);
+    }
+
+    .overlay h2 {
+      margin: 0 0 8px;
+      font-size: 1.8rem;
+    }
+
+    .overlay p {
+      margin: 8px 0;
+      color: #cfdbf7;
+      line-height: 1.5;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+
+    button {
+      appearance: none;
+      border: none;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-weight: 800;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--accent), #9333ea);
+      color: white;
+    }
+
+    button.secondary {
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.09);
+    }
+
+    .tips {
+      margin-top: 14px;
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 0.96rem;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    @media (max-width: 640px) {
+      .top {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Copy Me If You Can</h1>
+    <div class="subtitle">
+      Survive a 12-second round. Every time you win, a ghost of your old run comes back and repeats exactly what you did.
+    </div>
+
+    <div class="top">
+      <div class="card"><div class="label">Round</div><div class="value" id="round">1</div></div>
+      <div class="card"><div class="label">Ghosts</div><div class="value" id="ghosts">0</div></div>
+      <div class="card"><div class="label">Time Left</div><div class="value" id="time">12.0</div></div>
+      <div class="card"><div class="label">Best</div><div class="value" id="best">1</div></div>
+    </div>
+
+    <div class="arena-wrap">
+      <canvas id="game" width="700" height="700"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="overlay-box">
+          <h2 id="overlayTitle">Tap to Start</h2>
+          <p id="overlayText">
+            Drag anywhere on the arena to move. Survive the timer. If you clear the round, your path becomes a ghost in the next round.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">Start / Restart</button>
+      <button id="pauseBtn" class="secondary">Pause</button>
+    </div>
+
+    <div class="tips">
+      <div><span class="dot" style="background:#34d399"></span>You = green</div>
+      <div><span class="dot" style="background:#7c3aed"></span>Ghosts = purple echoes of your old runs</div>
+      <div><span class="dot" style="background:#fb7185"></span>Red hazards and ghost collisions kill you</div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayText = document.getElementById('overlayText');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const roundEl = document.getElementById('round');
+    const ghostsEl = document.getElementById('ghosts');
+    const timeEl = document.getElementById('time');
+    const bestEl = document.getElementById('best');
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const ROUND_SECONDS = 12;
+    const PLAYER_RADIUS = 12;
+    const GHOST_RADIUS = 10;
+    const HAZARD_RADIUS = 11;
+    const RECORD_STEP = 1 / 60;
+    const PLAYER_SPEED = 235;
+
+    let pointerActive = false;
+    let pointerX = W / 2;
+    let pointerY = H / 2;
+
+    let animationId = null;
+    let paused = false;
+    let state = 'idle';
+    let lastTime = 0;
+    let bestRound = Number(localStorage.getItem('copyme-best-round') || 1);
+    bestEl.textContent = bestRound;
+
+    const walls = [
+      { x: 160, y: 120, w: 380, h: 18 },
+      { x: 120, y: 285, w: 18, h: 260 },
+      { x: 280, y: 230, w: 280, h: 18 },
+      { x: 540, y: 180, w: 18, h: 300 },
+      { x: 220, y: 520, w: 280, h: 18 },
+    ];
+
+    let player;
+    let hazards;
+    let ghosts;
+    let currentRun;
+    let ghostRuns;
+    let round;
+    let timer;
+    let recordAccumulator;
+
+    function resetAll() {
+      round = 1;
+      ghostRuns = [];
+      startRound();
+    }
+
+    function startRound() {
+      player = { x: 82, y: H / 2, r: PLAYER_RADIUS };
+      hazards = createHazards(round);
+      ghosts = ghostRuns.map((path, i) => ({
+        path,
+        index: 0,
+        color: `hsla(${270 + i * 24}, 90%, 65%, 0.72)`,
+        x: path[0]?.x ?? 82,
+        y: path[0]?.y ?? H / 2,
+      }));
+      currentRun = [];
+      timer = ROUND_SECONDS;
+      recordAccumulator = 0;
+      paused = false;
+      state = 'playing';
+      roundEl.textContent = round;
+      ghostsEl.textContent = ghostRuns.length;
+      timeEl.textContent = timer.toFixed(1);
+      overlay.classList.add('hidden');
+      pauseBtn.textContent = 'Pause';
+      lastTime = 0;
+      cancelAnimationFrame(animationId);
+      animationId = requestAnimationFrame(frame);
+    }
+
+    function createHazards(roundNumber) {
+      const base = [
+        { type: 'orbit', cx: 350, cy: 350, radius: 170, size: HAZARD_RADIUS, angle: 0.4, speed: 0.8 },
+        { type: 'orbit', cx: 350, cy: 350, radius: 115, size: HAZARD_RADIUS, angle: 2.2, speed: -1.1 },
+        { type: 'line', x: 110, y: 110, size: HAZARD_RADIUS, vx: 175, vy: 135 },
+      ];
+
+      if (roundNumber >= 3) {
+        base.push({ type: 'line', x: 590, y: 580, size: HAZARD_RADIUS, vx: -185, vy: -145 });
+      }
+      if (roundNumber >= 5) {
+        base.push({ type: 'orbit', cx: 350, cy: 350, radius: 225, size: HAZARD_RADIUS, angle: 1.5, speed: 0.65 });
+      }
+      return base;
+    }
+
+    function frame(ts) {
+      if (!lastTime) lastTime = ts;
+      const dt = Math.min(0.033, (ts - lastTime) / 1000);
+      lastTime = ts;
+
+      if (state === 'playing' && !paused) {
+        update(dt);
+      }
+      render();
+      animationId = requestAnimationFrame(frame);
+    }
+
+    function update(dt) {
+      timer -= dt;
+      if (timer <= 0) {
+        completeRound();
+        return;
+      }
+      timeEl.textContent = timer.toFixed(1);
+
+      updatePlayer(dt);
+      updateHazards(dt);
+      updateGhosts(dt);
+      recordRun(dt);
+      detectCollisions();
+    }
+
+    function updatePlayer(dt) {
+      if (!pointerActive) return;
+      const dx = pointerX - player.x;
+      const dy = pointerY - player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1) return;
+      const step = Math.min(dist, PLAYER_SPEED * dt);
+      const nx = player.x + (dx / dist) * step;
+      const ny = player.y + (dy / dist) * step;
+      moveCircleWithWalls(player, nx, ny, player.r);
+    }
+
+    function updateHazards(dt) {
+      for (const hz of hazards) {
+        if (hz.type === 'orbit') {
+          hz.angle += hz.speed * dt;
+          hz.x = hz.cx + Math.cos(hz.angle) * hz.radius;
+          hz.y = hz.cy + Math.sin(hz.angle) * hz.radius;
+        } else if (hz.type === 'line') {
+          hz.x += hz.vx * dt;
+          hz.y += hz.vy * dt;
+
+          if (hz.x < hz.size || hz.x > W - hz.size) hz.vx *= -1;
+          if (hz.y < hz.size || hz.y > H - hz.size) hz.vy *= -1;
+          hz.x = clamp(hz.x, hz.size, W - hz.size);
+          hz.y = clamp(hz.y, hz.size, H - hz.size);
+        }
+      }
+    }
+
+    function updateGhosts(dt) {
+      const totalFrames = Math.max(1, Math.floor(ROUND_SECONDS / RECORD_STEP));
+      const progress = 1 - timer / ROUND_SECONDS;
+      const frameIndex = Math.min(totalFrames - 1, Math.floor(progress * totalFrames));
+
+      for (const ghost of ghosts) {
+        if (!ghost.path.length) continue;
+        ghost.index = Math.min(frameIndex, ghost.path.length - 1);
+        ghost.x = ghost.path[ghost.index].x;
+        ghost.y = ghost.path[ghost.index].y;
+      }
+    }
+
+    function recordRun(dt) {
+      recordAccumulator += dt;
+      while (recordAccumulator >= RECORD_STEP) {
+        currentRun.push({ x: player.x, y: player.y });
+        recordAccumulator -= RECORD_STEP;
+      }
+    }
+
+    function detectCollisions() {
+      for (const hz of hazards) {
+        if (distance(player.x, player.y, hz.x, hz.y) < player.r + hz.size) {
+          die('You got clipped by a hazard.');
+          return;
+        }
+      }
+
+      for (const ghost of ghosts) {
+        if (distance(player.x, player.y, ghost.x, ghost.y) < player.r + GHOST_RADIUS) {
+          die('Your past self boxed you out.');
+          return;
+        }
+      }
+    }
+
+    function completeRound() {
+      ghostRuns.push(currentRun.slice());
+      round += 1;
+      if (round > bestRound) {
+        bestRound = round;
+        localStorage.setItem('copyme-best-round', String(bestRound));
+        bestEl.textContent = bestRound;
+      }
+      state = 'between';
+      overlayTitle.textContent = `Round ${round - 1} cleared`;
+      overlayText.textContent = `Now your old movement path becomes a ghost. Round ${round} starts when you tap Start.`;
+      overlay.classList.remove('hidden');
+      cancelAnimationFrame(animationId);
+      render();
+    }
+
+    function die(message) {
+      state = 'dead';
+      overlayTitle.textContent = 'You got erased';
+      overlayText.textContent = `${message} You made it to round ${round}. Hit Start to retry.`;
+      overlay.classList.remove('hidden');
+      cancelAnimationFrame(animationId);
+      render();
+    }
+
+    function togglePause() {
+      if (state !== 'playing') return;
+      paused = !paused;
+      pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+      overlayTitle.textContent = 'Paused';
+      overlayText.textContent = 'Tap Pause again to resume.';
+      overlay.classList.toggle('hidden', !paused);
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, W, H);
+      drawArena();
+      drawWalls();
+      drawGoalRing();
+      drawGhosts();
+      drawHazards();
+      drawPlayer();
+    }
+
+    function drawArena() {
+      ctx.fillStyle = '#07101d';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= W; i += 35) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, H);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(W, i);
+        ctx.stroke();
+      }
+    }
+
+    function drawWalls() {
+      for (const wall of walls) {
+        ctx.fillStyle = '#16263f';
+        roundRect(ctx, wall.x, wall.y, wall.w, wall.h, 10);
+        ctx.fill();
+      }
+    }
+
+    function drawGoalRing() {
+      const pulse = 0.5 + Math.sin((ROUND_SECONDS - timer) * 3) * 0.5;
+      ctx.strokeStyle = `rgba(34, 211, 238, ${0.12 + pulse * 0.12})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, 250, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    function drawPlayer() {
+      ctx.fillStyle = '#34d399';
+      ctx.shadowColor = 'rgba(52,211,153,0.45)';
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    function drawGhosts() {
+      ghosts.forEach((ghost) => {
+        ctx.fillStyle = ghost.color;
+        ctx.shadowColor = ghost.color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(ghost.x, ghost.y, GHOST_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.shadowBlur = 0;
+    }
+
+    function drawHazards() {
+      hazards.forEach((hz) => {
+        ctx.fillStyle = '#fb7185';
+        ctx.shadowColor = 'rgba(251,113,133,0.45)';
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, hz.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.shadowBlur = 0;
+    }
+
+    function moveCircleWithWalls(circle, nx, ny, r) {
+      let x = clamp(nx, r, W - r);
+      let y = clamp(ny, r, H - r);
+
+      for (const wall of walls) {
+        const nearestX = clamp(x, wall.x, wall.x + wall.w);
+        const nearestY = clamp(y, wall.y, wall.y + wall.h);
+        const dx = x - nearestX;
+        const dy = y - nearestY;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < r) {
+          if (dist === 0) {
+            const left = Math.abs(x - wall.x);
+            const right = Math.abs(x - (wall.x + wall.w));
+            const top = Math.abs(y - wall.y);
+            const bottom = Math.abs(y - (wall.y + wall.h));
+            const minSide = Math.min(left, right, top, bottom);
+            if (minSide === left) x = wall.x - r;
+            else if (minSide === right) x = wall.x + wall.w + r;
+            else if (minSide === top) y = wall.y - r;
+            else y = wall.y + wall.h + r;
+          } else {
+            const push = (r - dist) + 0.1;
+            x += (dx / dist) * push;
+            y += (dy / dist) * push;
+          }
+        }
+      }
+
+      circle.x = clamp(x, r, W - r);
+      circle.y = clamp(y, r, H - r);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function distance(x1, y1, x2, y2) {
+      return Math.hypot(x2 - x1, y2 - y1);
+    }
+
+    function pointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = W / rect.width;
+      const scaleY = H / rect.height;
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY,
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const p = pointerPos(e);
+      pointerX = p.x;
+      pointerY = p.y;
+      pointerActive = true;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pointerActive) return;
+      const p = pointerPos(e);
+      pointerX = p.x;
+      pointerY = p.y;
+    });
+
+    function endPointer() {
+      pointerActive = false;
+    }
+
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+    canvas.addEventListener('pointerleave', endPointer);
+
+    startBtn.addEventListener('click', () => {
+      if (state === 'between') {
+        startRound();
+      } else {
+        resetAll();
+      }
+    });
+
+    pauseBtn.addEventListener('click', togglePause);
+
+    render();
+  </script>
+</body>
+</html>
