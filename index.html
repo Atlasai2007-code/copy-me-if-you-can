@@ -269,7 +269,8 @@
     }
 
     function startRound() {
-      player = { x: 82, y: H / 2, r: PLAYER_RADIUS };
+      const playerSpawn = getPlayerSpawn();
+      player = { x: playerSpawn.x, y: playerSpawn.y, r: PLAYER_RADIUS };
       hazards = createHazards(round);
       ghosts = ghostRuns.map((path, i) => ({
         path,
@@ -291,6 +292,37 @@
       lastTime = 0;
       cancelAnimationFrame(animationId);
       animationId = requestAnimationFrame(frame);
+    }
+
+    function getPlayerSpawn() {
+      const spawnPoints = [
+        { x: 82, y: H / 2 },
+        { x: W - 82, y: H / 2 },
+        { x: W / 2, y: 82 },
+        { x: W / 2, y: H - 82 },
+        { x: 82, y: 82 },
+        { x: W - 82, y: H - 82 },
+      ];
+
+      for (const candidate of spawnPoints) {
+        const blockedByGhost = ghostRuns.some((path) => {
+          if (!path.length) return false;
+          return distance(candidate.x, candidate.y, path[0].x, path[0].y) < 90;
+        });
+
+        const blockedByWall = walls.some((wall) =>
+          candidate.x > wall.x - 30 &&
+          candidate.x < wall.x + wall.w + 30 &&
+          candidate.y > wall.y - 30 &&
+          candidate.y < wall.y + wall.h + 30
+        );
+
+        if (!blockedByGhost && !blockedByWall) {
+          return candidate;
+        }
+      }
+
+      return { x: 82, y: H / 2 };
     }
 
     function createHazards(roundNumber) {
